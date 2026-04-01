@@ -1,0 +1,12 @@
+{
+  "name": "@audityourcontracts/pi-push",
+  "version": "1.0.0",
+  "description": "pi extension — /pipush command to stage, commit, and push all agent git repos",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "peerDependencies": {
+    "@mariozechner/pi-coding-agent": "*"
+  }
+}
