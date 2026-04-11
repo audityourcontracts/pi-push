@@ -2,7 +2,8 @@
  * pi-push — /pipush command
  *
  * Stages, commits, and pushes all local changes across every git repo
- * found under ~/.pi/agent/ (installed packages, extensions, skills).
+ * found under ~/.pi/agent/ (installed packages, extensions, skills) that
+ * you own (filtered by GitHub account in remote URL).
  *
  * Usage:
  *   /pipush                    — prompts for a commit message if needed
@@ -13,6 +14,9 @@ import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
+/** GitHub usernames/orgs that you own — repos with these in their remote URL will be pushed */
+const OWNED_GITHUB_ACCOUNTS = ["audityourcontracts", "michael-pi-extensions"];
 
 /** Recursively find git repo roots. Stops descent at .git dirs and node_modules. */
 function findGitRepos(root: string, maxDepth = 8): string[] {
@@ -36,7 +40,7 @@ function findGitRepos(root: string, maxDepth = 8): string[] {
 
 export default function (pi: ExtensionAPI) {
   pi.registerCommand("pipush", {
-    description: "Stage, commit, and push all local changes in ~/.pi/agent git repos",
+    description: "Stage, commit, and push all local changes in ~/.pi/agent git repos you own",
     handler: async (args, ctx) => {
       const agentDir = join(homedir(), ".pi", "agent");
       ctx.ui.setStatus("pipush", "Scanning…");
@@ -58,12 +62,29 @@ export default function (pi: ExtensionAPI) {
       };
 
       const dirty: RepoInfo[] = [];
+      const skipped: string[] = [];
 
       for (const path of repos) {
         const label = path.replace(agentDir + "/", "");
 
         const remote = await pi.exec("git", ["-C", path, "remote"]);
         const hasRemote = remote.stdout.trim().length > 0;
+
+        // Check if this repo belongs to you (by checking remote URL against owned accounts)
+        if (hasRemote) {
+          const remoteUrl = await pi.exec("git", ["-C", path, "remote", "get-url", "origin"]);
+          const url = remoteUrl.stdout.trim().toLowerCase();
+          // Check if URL contains any owned account name
+          const isOwned = OWNED_GITHUB_ACCOUNTS.some(account =>
+            url.includes(`/${account.toLowerCase()}/`) ||
+            url.includes(`:${account.toLowerCase()}/`) ||
+            url.includes(`/${account.toLowerCase()}.`)
+          );
+          if (!isOwned) {
+            skipped.push(label);
+            continue; // Skip repos you don't own
+          }
+        }
 
         const status = await pi.exec("git", ["-C", path, "status", "--short"]);
         const hasUncommitted = status.stdout.trim().length > 0;
@@ -80,6 +101,10 @@ export default function (pi: ExtensionAPI) {
       }
 
       ctx.ui.setStatus("pipush", undefined);
+
+      if (skipped.length > 0) {
+        ctx.ui.notify(`Skipped ${skipped.length} non-owned repo(s): ${skipped.join(", ")}`, "info");
+      }
 
       if (dirty.length === 0) {
         ctx.ui.notify("All repos clean and up to date ✓", "success");
