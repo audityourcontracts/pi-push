@@ -150,7 +150,6 @@ export default function (pi: ExtensionAPI) {
 
           const commit = await pi.exec("git", [
             "-C", repo.path,
-            "-c", "commit.gpgsign=false",
             "commit", "-m", message,
           ]);
           if (commit.code !== 0) {
